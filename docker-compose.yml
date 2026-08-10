@@ -20,8 +20,12 @@ services:
       # 컨테이너 안에서는 localhost가 자기 자신이라 호스트의 Spring에 닿지 않는다.
       # 같은 호스트에 Spring이 떠 있으면 host.docker.internal을 쓴다.
       SPRING_BASE_URL: ${SPRING_BASE_URL:-http://host.docker.internal:8080}
+      # classifier는 같은 compose 네트워크에 있어 서비스 이름으로 닿는다.
+      ASSESS_URL: ${ASSESS_URL:-http://classifier:8001/assess}
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      - classifier
     volumes:
       # 어르신 프로필은 개인정보라 이미지에 굽지 않고 런타임에 붙인다.
       # 파일이 없으면 brain.py가 알아서 건너뛴다.
@@ -38,6 +42,34 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+
+  # 감정 분류 + 위험도 채점. 코드는 다른 레포(hyope-ai)에 있으므로 VM에
+  # 두 레포를 나란히 클론해야 한다.
+  #   ~/HYOPE/hyope-call-agent   (이 파일이 있는 곳)
+  #   ~/HYOPE/hyope-ai           (classifier 소스)
+  classifier:
+    build:
+      context: ../hyope-ai
+      dockerfile: serve/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8001"
+    environment:
+      # HF repo id 또는 컨테이너 안의 로컬 경로. private repo면 HF_TOKEN도 필요.
+      EMOTION_MODEL_PATH: ${EMOTION_MODEL_PATH:?HF repo id 또는 모델 경로를 .env에 설정할 것}
+      HF_TOKEN: ${HF_TOKEN:-}
+      EMOTION_DEVICE: cpu
+    volumes:
+      # 모델 캐시. 없으면 컨테이너를 다시 만들 때마다 431MB를 새로 받는다.
+      - hf_cache:/models
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,json,sys; d=json.load(urllib.request.urlopen('http://localhost:8001/health',timeout=3)); sys.exit(0 if d.get('ok') else 1)"]
+      interval: 30s
+      timeout: 5s
+      # 첫 기동에 모델 431MB를 받고 로딩하므로 넉넉히 준다.
+      start_period: 180s
+      retries: 3
 
   # claw-ops webhook이 닿으려면 공개 HTTPS가 필요하다.
   # Caddy가 Let's Encrypt 인증서를 자동 발급·갱신한다.
@@ -58,5 +90,6 @@ services:
 
 volumes:
   runtime:
+  hf_cache:
   caddy_data:
   caddy_config:

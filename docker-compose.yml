@@ -43,13 +43,13 @@ services:
       retries: 3
       start_period: 20s
 
-  # 감정 분류 + 위험도 채점. 코드는 다른 레포(hyope-ai)에 있으므로 VM에
+  # 감정 분류 + 위험도 채점. 코드는 hyope-ai-server 레포에 있으므로 VM에
   # 두 레포를 나란히 클론해야 한다.
   #   ~/HYOPE/hyope-call-agent   (이 파일이 있는 곳)
-  #   ~/HYOPE/hyope-ai           (classifier 소스)
+  #   ~/HYOPE/hyope-ai-server    (classifier 소스, serve/)
   classifier:
     build:
-      context: ../hyope-ai
+      context: ../hyope-ai-server
       dockerfile: serve/Dockerfile
     restart: unless-stopped
     expose:

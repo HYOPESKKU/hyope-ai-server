@@ -26,6 +26,10 @@ services:
       # 어르신 프로필은 개인정보라 이미지에 굽지 않고 런타임에 붙인다.
       # 파일이 없으면 brain.py가 알아서 건너뛴다.
       - ./static/recipient_profile.json:/app/static/recipient_profile.json:ro
+      # brain.py가 통화 결과를 여기 쓰고 worker 스레드가 폴링해 Spring으로 보낸다.
+      # 볼륨이 없으면 컨테이너를 다시 만들 때 아직 전송 못 한 통화 결과가 날아간다.
+      # processed.txt 원장으로 재시도를 보장하는 설계가 무의미해진다.
+      - runtime:/app/runtime
     healthcheck:
       # 별도 헬스 엔드포인트가 없어서 static index를 친다.
       test: ["CMD", "python", "-c",
@@ -53,5 +57,6 @@ services:
       - call-agent
 
 volumes:
+  runtime:
   caddy_data:
   caddy_config:

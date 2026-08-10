@@ -1,0 +1,57 @@
+# 통화 에이전트 배포용. Spring 백엔드와 MySQL은 별도 레포(hyope-backend)라
+# 여기서 빌드하지 않고 SPRING_BASE_URL로 가리킨다.
+#
+# 사전 준비
+#   cp .env.example .env   # 값 채우기
+#   CADDY_DOMAIN=call.example.com  를 .env에 추가
+#
+# 실행
+#   docker compose up -d --build
+
+services:
+  call-agent:
+    build: .
+    restart: unless-stopped
+    # 포트를 호스트에 직접 열지 않는다. caddy가 TLS를 끝내고 넘겨준다.
+    expose:
+      - "8000"
+    env_file: .env
+    environment:
+      # 컨테이너 안에서는 localhost가 자기 자신이라 호스트의 Spring에 닿지 않는다.
+      # 같은 호스트에 Spring이 떠 있으면 host.docker.internal을 쓴다.
+      SPRING_BASE_URL: ${SPRING_BASE_URL:-http://host.docker.internal:8080}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # 어르신 프로필은 개인정보라 이미지에 굽지 않고 런타임에 붙인다.
+      # 파일이 없으면 brain.py가 알아서 건너뛴다.
+      - ./static/recipient_profile.json:/app/static/recipient_profile.json:ro
+    healthcheck:
+      # 별도 헬스 엔드포인트가 없어서 static index를 친다.
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/', timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # claw-ops webhook이 닿으려면 공개 HTTPS가 필요하다.
+  # Caddy가 Let's Encrypt 인증서를 자동 발급·갱신한다.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CADDY_DOMAIN: ${CADDY_DOMAIN:?CADDY_DOMAIN을 .env에 설정할 것}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # 인증서. 지우면 재발급 rate limit에 걸린다
+      - caddy_config:/config
+    depends_on:
+      - call-agent
+
+volumes:
+  caddy_data:
+  caddy_config:

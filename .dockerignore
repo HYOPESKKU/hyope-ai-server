@@ -1,0 +1,10 @@
+.git
+.gitignore
+.env
+.venv/
+**/__pycache__/
+*.pyc
+push.sh
+runtime/
+# 어르신별 개인정보다. 이미지에 굽지 말고 런타임에 마운트한다.
+static/recipient_profile.json

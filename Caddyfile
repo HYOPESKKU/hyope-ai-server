@@ -1,0 +1,18 @@
+# PUBLIC_BASE_URL과 같은 도메인이어야 한다. claw-ops가 이 주소로 webhook을 보낸다.
+{$CADDY_DOMAIN} {
+	# Caddy는 웹소켓 업그레이드를 별도 설정 없이 그대로 넘긴다.
+	# /ws/browser, /ws/call-stream이 여기에 의존한다.
+	reverse_proxy call-agent:8000 {
+		# 실시간 통화는 몇 분씩 이어진다. 기본 타임아웃으로는 중간에 끊긴다.
+		transport http {
+			read_timeout 1h
+			write_timeout 1h
+		}
+	}
+
+	encode gzip
+	log {
+		output stdout
+		format console
+	}
+}

@@ -46,6 +46,9 @@ CLASSIFIER_WEIGHT = 2.0
 # 이 확신 미만의 예측은 세지 않는다.
 MIN_CONFIDENCE = 0.6
 
+# 통화에서 한 번도 묻지 않은 영역. 결과로도, 못 얻은 것으로도 치지 않는다.
+NOT_ASKED = "미실시"
+
 RISK_LEVELS = [(2, "OBSERVE"), (5, "CAUTION"), (7, "WARNING"), (10, "HIGH")]
 
 
@@ -126,8 +129,11 @@ def compute(
     # SIS 판정만 쓴다(정답이 있는 객관 문항이라 분류기가 보탤 게 없다).
     cognitive = max(0.0, min(10.0, 10.0 - cog_base))
 
-    # 종합 위험도 — 위험 방향으로 통일해서 평균낸다.
-    overall = (depression + (10.0 - stability) + health + (10.0 - cognitive)) / 4.0
+    # 종합 위험도 — 위험 방향으로 통일해서, 실제로 물어본 영역만 평균낸다. 안 물은 영역에
+    # 들어 있는 중간값(5.0)까지 섞으면 묻지 않았다는 이유만으로 위험도가 바뀐다.
+    risks = [(dep_j, depression), (anx_j, 10.0 - stability), (hea_j, health), (cog_j, 10.0 - cognitive)]
+    asked = [risk for j, risk in risks if j is not None and j != NOT_ASKED]
+    overall = sum(asked) / len(asked) if asked else 5.0
     if emergencies:
         # flag_emergency가 한 번이라도 불렸으면 최소 WARNING 아래로 못 내려간다.
         overall = max(overall, 7.5)
